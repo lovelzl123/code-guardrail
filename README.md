@@ -129,6 +129,11 @@ python check_code.py . --baseline=checking-baseline.json
 
 新开会话后，对 AI 说「写代码 / 修 bug / 重构 / 审查代码 / checking」即自动加载；AI 写完后让它跑 `python check_code.py --changed` 自检。
 
+## 给其他 AI 编程工具使用（Codex / Claude Code）
+
+- **检查器通用**：任何 AI 都能跑（终端命令），写码后执行 `python check_code.py --changed` 即可。
+- **守则适配**：仓库根自带 `AGENTS.md`（Codex 自动读取的项目指令），复制到你的项目根目录即可让 Codex 遵守同一套规范。Claude Code 用 `CLAUDE.md`，把 `AGENTS.md` 内容改名即可。
+
 ## 开发
 
 ```bash
