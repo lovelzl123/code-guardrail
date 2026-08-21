@@ -12,7 +12,8 @@
 - **基线模式**：`--baseline`，老项目渐进式治理，不一次性爆几百个 error
 - **SARIF 输出**：GitHub Code Scanning 原生支持，PR 行内标注
 - **git 增量**：`--changed` 只查改动的文件
-- **Dogfooding**：检查器检查自己，0 error 0 warning；内置自测 + 26 个单元测试
+- **多语言**：Python 用 AST 精确检查；JS/TS 用零依赖启发式检查（同一套规则 ID，基线/SARIF/规则开关自动兼容）
+- **Dogfooding**：检查器检查自己，0 error 0 warning；内置自测 + 47 个单元测试
 
 ---
 
@@ -27,6 +28,12 @@ python check_code.py 项目目录/
 
 # 只跑 error 级（忽略 warning）
 python check_code.py 项目目录/ --errors-only
+
+# 检查 JS/TS（启发式，自动按扩展名识别）
+python check_code.py app.js src/
+
+# 强制按某语言检查
+python check_code.py 文件 --lang js
 
 # 内置自测（确认检查器健康）
 python check_code.py --selftest
@@ -82,13 +89,24 @@ disable = ["magic_number"]
 | `--json` | JSON 输出 |
 | `--sarif` | SARIF 2.1.0 输出（GitHub Code Scanning） |
 | `--errors-only` | 只显示 error 级 |
-| `--changed` | 只查 git 改动的 .py（工作区+暂存+未跟踪） |
+| `--changed` | 只查 git 改动的源码文件（工作区+暂存+未跟踪） |
+| `--lang auto\|py\|js\|ts\|jsx\|tsx` | 强制语言（默认按扩展名自动判断） |
 | `--disable r1,r2` | 禁用规则（逗号分隔） |
 | `--enable r1` | 只运行这些规则 |
 | `--config PATH` | 配置文件（默认 `./pyproject.toml`） |
 | `--baseline FILE` | 基线模式（见下） |
 | `--max-func-lines N` 等 | 临时覆盖红线阈值 |
 | `--selftest` | 内置自测 |
+
+## 多语言支持（JS/TS 启发式）
+
+- **Python**：AST 精确检查（未用变量/未定义名字/圈复杂度等都是精确计算）。
+- **JS/TS**：零依赖启发式（`heuristics.py`）——函数超长/嵌套深度/重复块/文件超长/魔法数字/坏命名/SQL 拼接/危险调用（eval/shell:true）/括号配平。**与 Python 共用同一套规则 ID**，所以规则开关、基线、SARIF、修复建议全部自动兼容。
+
+启发式模式的已知局限（它不解析 AST）：
+- 字符串/模板字符串/正则里的括号、数字可能误报（例如测试文件里的 JSX 模板）；
+- 检测不到未用变量/未定义名字（需要真实类型分析）；
+- 对压缩/构建产物（`lib/*.js`）噪声较大——建议 `exclude = ["lib/"]`。
 
 ## 老项目渐进治理（基线模式）
 
@@ -142,7 +160,7 @@ python -m unittest discover -s tests -v   # 单元测试
 python check_code.py . --errors-only      # dogfooding：检查器检查自己
 ```
 
-结构：`check_code.py`（CLI/入口）· `checks.py`（12 个检查器）· `rules.py`（规则注册表）· `tests/`（单元测试）· `SKILL.md`（AI 守则）
+结构：`check_code.py`（CLI/入口）· `checks.py`（Python AST 检查器）· `heuristics.py`（JS/TS 启发式）· `rules.py`（规则注册表）· `tests/`（47 个单元测试）· `SKILL.md`（AI 守则）
 
 ## License
 

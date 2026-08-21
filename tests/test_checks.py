@@ -213,13 +213,13 @@ class TestConfig(TestCheckers):
         self.assertTrue(suggestions and suggestions[0])
 
     def test_exclude_paths(self):
-        from check_code import iter_python_files
+        from check_code import iter_source_files
         with tempfile.TemporaryDirectory() as tmp_dir:
             os.makedirs(os.path.join(tmp_dir, 'tests'))
             open(os.path.join(tmp_dir, 'app.py'), 'w').close()
             open(os.path.join(tmp_dir, 'tests', 't.py'), 'w').close()
             cfg = Config(exclude=('tests/',))
-            files = list(iter_python_files(tmp_dir, cfg))
+            files = list(iter_source_files(tmp_dir, cfg))
             self.assertEqual(len(files), 1)
             self.assertTrue(files[0].endswith('app.py'))
 

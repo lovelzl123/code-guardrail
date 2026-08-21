@@ -160,11 +160,15 @@ def _is_range_arg(node, parents):
 
 
 def _is_const_def(node, parents):
-    parent = parents.get(node)
-    if isinstance(parent, (ast.Assign, ast.AnnAssign)):
-        targets = parent.targets if isinstance(parent, ast.Assign) else [parent.target]
-        return any(isinstance(target, ast.Name) and target.id.isupper()
-                   for target in targets)
+    """数字是否位于全大写常量赋值的表达式内（沿祖先链向上查找）。"""
+    current = parents.get(node)
+    while current is not None:
+        if isinstance(current, (ast.Assign, ast.AnnAssign)):
+            targets = current.targets if isinstance(current, ast.Assign) else [current.target]
+            if any(isinstance(target, ast.Name) and target.id.isupper()
+                   for target in targets):
+                return True
+        current = parents.get(current)
     return False
 
 

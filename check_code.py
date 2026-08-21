@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""checking 红线量化检查器：命令行入口（核心实现在同目录 checks.py）。
+"""checking 红线量化检查器：命令行入口。
+
+Python 用 AST 精确检查（checks.py），JS/TS 用零依赖启发式检查
+（heuristics.py），两套解析器共用同一套规则 ID 与输出管线。
 
 用法:
   python check_code.py <文件或目录> [--json] [--errors-only] [--sarif]
@@ -7,12 +10,12 @@
                        [--max-cyclomatic N] [--max-file-lines N]
                        [--disable rule1,rule2] [--enable rule1]
                        [--config pyproject.toml] [--baseline base.json]
-                       [--changed]
+                       [--lang auto|py|js|ts|jsx|tsx] [--changed]
   python check_code.py --selftest
 
 error 级: 函数超长/嵌套过深/圈复杂度/文件超长/重复块/裸 except: pass/语法错误
 warning 级: 重复函数/魔法数字/坏命名/SQL 拼接/未用导入/未用变量/
-            未定义名字/可变默认参数/未用参数
+            未定义名字/可变默认参数/未用参数/危险动态执行
 退出码: 0 = 无 error; 1 = 有 error; 2 = 参数错误。
 """
 
@@ -25,6 +28,7 @@ from dataclasses import asdict
 
 from checks import (MAX_CYCLOMATIC, MAX_FILE_LINES, MAX_FUNC_LINES,
                     MAX_NESTING, Config, Issue, SKIP_DIRS, analyze_source)
+from heuristics import JS_LANGS, KNOWN_EXTS, analyze_heuristic
 from rules import ALL_RULES
 
 MAX_SARIF_DESC = 80
@@ -38,7 +42,7 @@ def main(argv=None):
     if not args.path and not args.changed:
         sys.exit('需要 path（或 --changed / --selftest）')
     cfg = _build_config(args)
-    issues, scanned = _scan(args.path, cfg, args.changed)
+    issues, scanned = _scan(args.path, cfg, args.changed, args.lang)
     if args.baseline:
         issues = _apply_baseline(args.baseline, issues)
     _emit(issues, args, scanned)
@@ -64,7 +68,10 @@ def _parse_args(argv=None):
     ap.add_argument('--baseline', default=None,
                     help='基线文件：首跑生成，之后只报新增问题')
     ap.add_argument('--changed', action='store_true',
-                    help='只检查 git 改动的 .py 文件（当前目录的仓库）')
+                    help='只检查 git 改动的 .py/.js/.ts 文件（当前目录的仓库）')
+    ap.add_argument('--lang', default='auto',
+                    choices=['auto', 'py', 'pyi'] + list(JS_LANGS),
+                    help='强制语言（默认按扩展名自动判断）')
     return ap.parse_args(argv)
 
 
@@ -117,7 +124,7 @@ def _parse_config_file(path, tomllib):
     return section if isinstance(section, dict) else None
 
 
-def iter_python_files(path, cfg=None):
+def iter_source_files(path, cfg=None):
     if os.path.isfile(path):
         if not _is_excluded(path, cfg):
             yield path
@@ -125,9 +132,12 @@ def iter_python_files(path, cfg=None):
     for root, dirs, files in os.walk(path):
         dirs[:] = [name for name in dirs if name not in SKIP_DIRS]
         for name in files:
+            if not name.endswith(KNOWN_EXTS):
+                continue
             full = os.path.join(root, name)
-            if name.endswith('.py') and not _is_excluded(full, cfg):
-                yield full
+            if cfg and cfg.exclude and _is_excluded(full, cfg):
+                continue
+            yield full
 
 
 def _is_excluded(path, cfg):
@@ -149,25 +159,36 @@ def print_report(issues, scanned):
           ('（exit 1）' if n_err else '（通过）'))
 
 
-def _scan(path, cfg, changed=False):
+def _scan(path, cfg, changed=False, lang='auto'):
     issues = []
     scanned = 0
     if changed:
-        files = _changed_python_files()
+        files = _changed_source_files()
     else:
-        files = iter_python_files(path, cfg)
-    for pyfile in files:
+        files = iter_source_files(path, cfg)
+    for source_file in files:
         try:
-            with open(pyfile, encoding='utf-8', errors='replace') as fh:
-                issues.extend(analyze_source(fh.read(), pyfile, cfg))
+            issues.extend(_analyze_file(source_file, cfg, lang))
             scanned += 1
         except OSError as err:
-            issues.append(Issue('error', 'io_error', pyfile, 1, str(err)))
+            issues.append(Issue('error', 'io_error', source_file, 1, str(err)))
     return issues, scanned
 
 
-def _changed_python_files():
-    """git 改动文件（工作区 + 暂存 + 未跟踪），仅 .py；非 git 仓库返回空列表。"""
+def _analyze_file(path, cfg, lang):
+    with open(path, encoding='utf-8', errors='replace') as fh:
+        source = fh.read()
+    ext = os.path.splitext(path)[1].lstrip('.').lower()
+    target = lang if lang != 'auto' else ext
+    if target in ('py', 'pyi'):
+        return analyze_source(source, path, cfg)
+    if target in JS_LANGS:
+        return analyze_heuristic(source, path, cfg, lang=target)
+    return []
+
+
+def _changed_source_files():
+    """git 改动文件（工作区 + 暂存 + 未跟踪），仅已知源码扩展名。"""
     try:
         batches = [
             subprocess.run(['git', 'diff', '--name-only', '--diff-filter=ACM'],
@@ -184,7 +205,7 @@ def _changed_python_files():
         names.extend(batch.stdout.splitlines())
     unique = []
     for name in names:
-        if name.strip().endswith('.py') and name not in unique:
+        if name.strip().endswith(KNOWN_EXTS) and name not in unique:
             unique.append(name)
     return unique
 

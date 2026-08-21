@@ -145,6 +145,6 @@ python "<skill 目录>/check_code.py" <path> --max-func-lines 60 --max-nesting 4
 - **warning 级**（坏味道提示）：疑似重复函数（同构）、魔法数字、无信息量命名（tmp/data/单字母）、字符串拼接 SQL/命令（注入风险）、未使用导入、赋值后从未读取的变量、使用了可能未定义的名称（NameError 风险）、可变默认参数、未使用的函数参数、危险的动态执行（eval/exec/os.system/shell=True，RCE 风险）。每条都附**修复建议**。
 - 写码交付前对产出跑一遍：error 先修再交付；warning 逐条判断，确属坏味道就修。
 - 项目级配置：`pyproject.toml` 的 `[tool.checking]` 节（阈值/disable/enable/exclude），Python 3.11+ 自动读取。
-- 实现拆为 `check_code.py`（CLI/自测）+ `checks.py`（12 个检查器）+ `rules.py`（规则注册表）+ `tests/`（单元测试）。阈值默认值在 `checks.py` 顶部常量与 `Config`——**与第二节红线表必须同步改**；临时调整用命令行参数，不落盘。
+- 实现拆为 `check_code.py`（CLI/自测）+ `checks.py`（Python AST 检查器）+ `heuristics.py`（JS/TS 启发式）+ `rules.py`（规则注册表）+ `tests/`（单元测试）。Python 为 AST 精确检查；JS/TS 为启发式行级分析（函数超长/嵌套/重复块/魔法数字/坏命名/SQL 拼接/危险调用/括号配平），共用同一套规则 ID——规则开关、基线、SARIF 自动兼容。阈值默认值在 `checks.py` 顶部常量与 `Config`——**与第二节红线表必须同步改**；临时调整用命令行参数，不落盘。
 
 > 运行前先 `--selftest` 确认检查器自身可用（它自己也必须通过自己的红线，当前 skill 目录为 0 error 0 warning；`python -m unittest discover -s tests -v` 跑 26 个单元测试）。
