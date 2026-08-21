@@ -1,0 +1,144 @@
+# checking
+
+> 零依赖的 Python 代码质量检查器 + AI 编程守则：**从源头减少屎山代码与 bug**。12 类 AST 级静态检查，CI 就绪。
+
+[![CI](https://github.com/lovelzl123/code-guardrail/actions/workflows/ci.yml/badge.svg)](https://github.com/lovelzl123/code-guardrail/actions/workflows/ci.yml)
+
+- **零依赖**：只用 Python 标准库（`ast`/`tomllib`/`unittest`），Python 3.11+
+- **16 项检查**：7 类 error（红线）+ 9 类 warning（坏味道），全部 AST 级
+- **每条检查带修复建议**：`→ 用参数化查询：cursor.execute(sql, (params,))`
+- **配置化**：`pyproject.toml` 的 `[tool.checking]` 节，团队统一规范
+- **规则开关**：`--disable` / `--enable` 按项目裁剪
+- **基线模式**：`--baseline`，老项目渐进式治理，不一次性爆几百个 error
+- **SARIF 输出**：GitHub Code Scanning 原生支持，PR 行内标注
+- **git 增量**：`--changed` 只查改动的文件
+- **Dogfooding**：检查器检查自己，0 error 0 warning；内置自测 + 26 个单元测试
+
+---
+
+## 快速开始
+
+```bash
+# 检查单个文件
+python check_code.py 文件.py
+
+# 检查整个目录
+python check_code.py 项目目录/
+
+# 只跑 error 级（忽略 warning）
+python check_code.py 项目目录/ --errors-only
+
+# 内置自测（确认检查器健康）
+python check_code.py --selftest
+```
+
+**退出码**：`0` = 无 error 通过；`1` = 有 error（可用于 CI 门禁）；`2` = 参数错误。
+
+## 检查项一览
+
+### error 级（违反红线，必须修）
+
+| 检查项 | 红线 | 修复建议 |
+| --- | --- | --- |
+| `function_too_long` | 函数 > 40 行 | 拆分为多个 ≤40 行的子函数 |
+| `nesting_too_deep` | 嵌套 > 3 层 | 用卫语句提前 return |
+| `cyclomatic_too_high` | 圈复杂度 > 10 | 分支拆成函数或查表 |
+| `file_too_long` | 文件 > 500 行 | 按职责拆文件 |
+| `duplicate_block` | 同 3 行块 ≥ 3 处 | 提取公共函数/常量 |
+| `swallowed_exception` | 裸 `except: pass` | 精确捕获并记录错误上下文 |
+| `syntax_error` / `io_error` | 无法解析/读取 | （不可禁用） |
+
+### warning 级（坏味道提示）
+
+`duplicate_function` 疑似重复函数 · `magic_number` 魔法数字 · `bad_name` 无信息量命名（tmp/data/单字母）· `bare_except` 裸 except · `sql_concat` 字符串拼接 SQL（注入风险）· `unused_import` 未使用导入 · `unused_variable` 赋值后从未读取 · `undefined_name` 使用可能未定义的名称（NameError 风险）· `mutable_default` 可变默认参数（`def f(x=[])`）· `unused_argument` 未使用的函数参数
+
+---
+
+## 配置（`pyproject.toml`）
+
+在项目根目录放一个 `pyproject.toml`（Python 3.11+ 自动读取，无需安装任何东西），团队统一红线：
+
+```toml
+[tool.checking]
+max_func_lines = 40
+max_nesting = 3
+max_cyclomatic = 10
+max_file_lines = 500
+
+# 按路径子串排除文件
+exclude = ["tests/", "migrations/"]
+
+# 规则开关
+disable = ["magic_number"]
+# enable = ["sql_concat", "mutable_default"]
+```
+
+**优先级**：命令行参数 > 配置文件 > 内置默认值。
+
+## 命令行参数
+
+| 参数 | 说明 |
+| --- | --- |
+| `--json` | JSON 输出 |
+| `--sarif` | SARIF 2.1.0 输出（GitHub Code Scanning） |
+| `--errors-only` | 只显示 error 级 |
+| `--changed` | 只查 git 改动的 .py（工作区+暂存+未跟踪） |
+| `--disable r1,r2` | 禁用规则（逗号分隔） |
+| `--enable r1` | 只运行这些规则 |
+| `--config PATH` | 配置文件（默认 `./pyproject.toml`） |
+| `--baseline FILE` | 基线模式（见下） |
+| `--max-func-lines N` 等 | 临时覆盖红线阈值 |
+| `--selftest` | 内置自测 |
+
+## 老项目渐进治理（基线模式）
+
+5 万行的老项目第一次跑会爆几百个 error，团队直接弃用——基线模式解决这个：
+
+```bash
+# 第一次：生成基线（记录现存问题，本次不报，exit 0）
+python check_code.py . --baseline=checking-baseline.json
+
+# 之后：只报新增问题（旧问题不再报）
+python check_code.py . --baseline=checking-baseline.json
+```
+
+基线按 `(文件, 行号, 规则)` 三元组记录；旧问题随重构逐步从基线中移除。建议把基线文件提交进仓库，让新增代码必须达标。
+
+## CI 集成（GitHub Actions + Code Scanning）
+
+仓库自带 `.github/workflows/ci.yml`：自测 → 单测 → 自检 → 生成并上传 SARIF。PR 的 "Files changed" 页面会显示行内检查结果：
+
+```
+⚠️ nesting_too_deep: 嵌套 5 层 > 3
+```
+
+```yaml
+- run: python check_code.py . --sarif > sarif.json || true
+- uses: github/codeql-action/upload-sarif@v3
+  with:
+    sarif_file: sarif.json
+```
+
+## 作为 AI 编程守则使用（DSH Desktop）
+
+`SKILL.md` 是给 AI 的编程守则（写码前设计 → 写码中硬约束 → 写码后自查清单 → 屎山识别与安全重构 → 修 Bug 五步）。DSH Desktop 用户把整个目录复制到：
+
+```
+~/.dsh/skills/checking/
+```
+
+新开会话后，对 AI 说「写代码 / 修 bug / 重构 / 审查代码 / checking」即自动加载；AI 写完后让它跑 `python check_code.py --changed` 自检。
+
+## 开发
+
+```bash
+python check_code.py --selftest   # 内置自测
+python -m unittest discover -s tests -v   # 单元测试
+python check_code.py . --errors-only      # dogfooding：检查器检查自己
+```
+
+结构：`check_code.py`（CLI/入口）· `checks.py`（12 个检查器）· `rules.py`（规则注册表）· `tests/`（单元测试）· `SKILL.md`（AI 守则）
+
+## License
+
+[MIT](LICENSE)

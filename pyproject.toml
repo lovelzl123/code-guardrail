@@ -1,0 +1,18 @@
+# checking 配置文件示例（Python 3.11+ 自动读取，无需任何依赖）
+# 用法: 在本目录跑 `python check_code.py <path>` 即自动生效；
+#       也可用 --config 指定其他路径。
+#
+# 优先级: 命令行参数 > 本文件 > 内置默认值
+
+[tool.checking]
+max_func_lines = 40
+max_nesting = 3
+max_cyclomatic = 10
+max_file_lines = 500
+
+# 按路径子串排除文件（目录后加 /）
+# exclude = ["tests/", "migrations/"]
+
+# 规则级别开关（规则名见 checks.py / README 检查项表）
+# disable = ["magic_number", "unused_argument"]
+# enable = []

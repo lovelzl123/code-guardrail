@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 内置自测（脏样本全检出 / 干净样本 0 error）
+        run: python check_code.py --selftest
+
+      - name: 单元测试
+        run: python -m unittest discover -s tests -v
+
+      - name: 自检（dogfooding：检查器检查自己，必须 0 error）
+        run: python check_code.py . --errors-only
+
+      - name: 生成 SARIF
+        run: python check_code.py . --sarif > sarif.json || true
+
+      - name: 上传 SARIF 到 GitHub Code Scanning
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: sarif.json

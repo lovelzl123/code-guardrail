@@ -1,0 +1,12 @@
+# Python 缓存
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# 基线文件（如生成在项目内）
+*_baseline.json
+
+# 构建产物
+dist/
+build/
