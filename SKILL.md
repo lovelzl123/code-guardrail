@@ -142,7 +142,7 @@ python "<skill 目录>/check_code.py" <path> --max-func-lines 60 --max-nesting 4
 ```
 
 - **error 级**（违反红线，exit 1）：函数超长 >40 行、嵌套 >3 层、圈复杂度 >10、文件 >500 行、重复代码块 ≥3 处、裸 except: pass、语法错误。
-- **warning 级**（坏味道提示）：疑似重复函数（同构）、魔法数字、无信息量命名（tmp/data/单字母）、字符串拼接 SQL/命令（注入风险）、未使用导入、赋值后从未读取的变量、使用了可能未定义的名称（NameError 风险）、可变默认参数、未使用的函数参数。每条都附**修复建议**。
+- **warning 级**（坏味道提示）：疑似重复函数（同构）、魔法数字、无信息量命名（tmp/data/单字母）、字符串拼接 SQL/命令（注入风险）、未使用导入、赋值后从未读取的变量、使用了可能未定义的名称（NameError 风险）、可变默认参数、未使用的函数参数、危险的动态执行（eval/exec/os.system/shell=True，RCE 风险）。每条都附**修复建议**。
 - 写码交付前对产出跑一遍：error 先修再交付；warning 逐条判断，确属坏味道就修。
 - 项目级配置：`pyproject.toml` 的 `[tool.checking]` 节（阈值/disable/enable/exclude），Python 3.11+ 自动读取。
 - 实现拆为 `check_code.py`（CLI/自测）+ `checks.py`（12 个检查器）+ `rules.py`（规则注册表）+ `tests/`（单元测试）。阈值默认值在 `checks.py` 顶部常量与 `Config`——**与第二节红线表必须同步改**；临时调整用命令行参数，不落盘。

@@ -50,7 +50,7 @@ python check_code.py --selftest
 
 ### warning 级（坏味道提示）
 
-`duplicate_function` 疑似重复函数 · `magic_number` 魔法数字 · `bad_name` 无信息量命名（tmp/data/单字母）· `bare_except` 裸 except · `sql_concat` 字符串拼接 SQL（注入风险）· `unused_import` 未使用导入 · `unused_variable` 赋值后从未读取 · `undefined_name` 使用可能未定义的名称（NameError 风险）· `mutable_default` 可变默认参数（`def f(x=[])`）· `unused_argument` 未使用的函数参数
+`duplicate_function` 疑似重复函数 · `magic_number` 魔法数字 · `bad_name` 无信息量命名（tmp/data/单字母）· `bare_except` 裸 except · `sql_concat` 字符串拼接 SQL（注入风险）· `unused_import` 未使用导入 · `unused_variable` 赋值后从未读取 · `undefined_name` 使用可能未定义的名称（NameError 风险）· `mutable_default` 可变默认参数（`def f(x=[])`）· `unused_argument` 未使用的函数参数 · `dangerous_call` eval/exec/os.system/shell=True 动态执行（RCE 风险）
 
 ---
 

@@ -26,7 +26,11 @@ jobs:
         run: python check_code.py . --sarif > sarif.json || true
 
       - name: 上传 SARIF 到 GitHub Code Scanning
+        # 前置条件：仓库已启用 Code scanning（Settings → Code security and
+        # analysis → Code scanning）。未启用或当前无检查结果时该步骤可能
+        # 失败——它是附加价值，不阻塞 CI 主流程。
         if: always()
+        continue-on-error: true
         uses: github/codeql-action/upload-sarif@v3
         with:
           sarif_file: sarif.json

@@ -1,4 +1,4 @@
-"""checking 红线检查器核心：Config/Issue/analyze_source 及全部 check_* 检查器。
+"""checking 红线检查器核心：Config/analyze_source 及全部 check_* 检查器。
 
 阈值默认值在 Config，与 SKILL.md 红线表同步。
 """
@@ -7,7 +7,8 @@ import ast
 from collections import Counter
 from dataclasses import dataclass
 
-from rules import ALL_RULES, FATAL_RULES, RULE_SUGGESTIONS
+from rules import ALL_RULES, FATAL_RULES, Issue, RULE_SUGGESTIONS
+from security import check_dangerous_calls
 
 # 阈值默认值（与 SKILL.md 红线表一一对应）
 MAX_FUNC_LINES = 40
@@ -46,16 +47,6 @@ class Config:
     min_dup_block: int = MIN_DUP_BLOCK
     rules: frozenset = frozenset(ALL_RULES)
     exclude: tuple = ()
-
-
-@dataclass
-class Issue:
-    level: str
-    rule: str
-    path: str
-    line: int
-    msg: str
-    suggestion: str = ''
 
 
 # ---------- 文件级 ----------
@@ -208,7 +199,9 @@ def check_dup_functions(cfg, tree, path, issues):
     parents = _parent_map(tree)
     groups = {}
     for node in ast.walk(tree):
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        # test_ 前缀的测试方法刻意短小同构（unittest 模式），跳过
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) \
+                and not node.name.startswith('test_'):
             groups.setdefault(_body_signature(node, parents), []).append(node)
     for sig, fns in groups.items():
         if len(sig) >= cfg.min_sig_nodes and len(fns) >= cfg.min_dup_func:
@@ -420,7 +413,8 @@ def _flag_unused_args(_cfg, fn, path, issues):
     _, loads, skips, params = _func_name_sets(fn)
     unused = {param for param in params
               if param not in loads and param not in skips
-              and not param.startswith('_')}
+              and not param.startswith('_')
+              and param not in ('self', 'cls')}
     for name in sorted(unused):
         issues.append(Issue('warning', 'unused_argument', path, fn.lineno,
                             f'{fn.name}: 参数 "{name}" 从未被使用'))
@@ -484,6 +478,7 @@ def analyze_source(source, path, cfg=None):
     check_undefined_names(cfg, tree, path, issues)
     check_mutable_defaults(cfg, tree, path, issues)
     check_unused_arguments(cfg, tree, path, issues)
+    check_dangerous_calls(cfg, tree, path, issues)
     return _finalize(issues, cfg)
 
 

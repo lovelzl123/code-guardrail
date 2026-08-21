@@ -11,7 +11,8 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from checks import Config, analyze_source  # noqa: E402
+from checks import (Config, MAX_CYCLOMATIC, MAX_FILE_LINES, MAX_FUNC_LINES,
+                    MAX_NESTING, MIN_DUP_BLOCK, analyze_source)  # noqa: E402
 
 
 class TestCheckers(unittest.TestCase):
@@ -45,22 +46,23 @@ class TestCleanCode(TestCheckers):
 class TestFunctionRules(TestCheckers):
 
     def test_function_too_long(self):
-        code = 'def f():\n' + '    pass\n' * 45
+        code = 'def f():\n' + '    pass\n' * (MAX_FUNC_LINES + 1)
         self.assert_has(code, 'function_too_long')
 
     def test_nesting_too_deep(self):
+        depth = MAX_NESTING + 1
         lines = ['def f(data):']
-        for level in range(1, 6):
+        for level in range(1, depth + 1):
             lines.append('    ' * level + 'if data:')
-        lines.append('    ' * 6 + 'pass')
+        lines.append('    ' * (depth + 1) + 'pass')
         self.assert_has('\n'.join(lines) + '\n', 'nesting_too_deep')
 
     def test_cyclomatic_too_high(self):
-        code = 'def f(a):\n' + '    if a:\n        pass\n' * 11
+        code = 'def f(a):\n' + '    if a:\n        pass\n' * (MAX_CYCLOMATIC + 1)
         self.assert_has(code, 'cyclomatic_too_high')
 
     def test_file_too_long(self):
-        code = 'x = 1\n' * 501
+        code = 'x = 1\n' * (MAX_FILE_LINES + 1)
         self.assert_has(code, 'file_too_long')
 
 
@@ -125,7 +127,7 @@ class TestDuplicateRules(TestCheckers):
         self.assert_has(code, 'duplicate_function')
 
     def test_duplicate_block(self):
-        code = 'a = 1\nb = 2\nc = 3\n' * 3
+        code = 'a = 1\nb = 2\nc = 3\n' * MIN_DUP_BLOCK
         self.assert_has(code, 'duplicate_block')
 
 
@@ -155,6 +157,12 @@ class TestUsageRules(TestCheckers):
                 '    return inner\n')
         self.assert_not_has(code, 'unused_argument')
 
+    def test_method_self_not_flagged(self):
+        code = ('class Counter:\n'
+                '    def increment(self):\n'
+                '        return 1\n')
+        self.assert_not_has(code, 'unused_argument')
+
     def test_mutable_default(self):
         code = 'def f(items=[]):\n    return items\n'
         self.assert_has(code, 'mutable_default')
@@ -173,11 +181,28 @@ class TestUndefinedRules(TestCheckers):
         self.assert_not_has(code, 'undefined_name')
 
 
+class TestSecurityRules(TestCheckers):
+
+    def test_dangerous_eval(self):
+        self.assert_has('x = eval(user_input)\n', 'dangerous_call')
+
+    def test_dangerous_os_system(self):
+        self.assert_has('import os\nos.system("rm -rf /")\n', 'dangerous_call')
+
+    def test_dangerous_shell_true(self):
+        code = 'import subprocess\nsubprocess.run(cmd, shell=True)\n'
+        self.assert_has(code, 'dangerous_call')
+
+    def test_subprocess_without_shell_ok(self):
+        code = 'import subprocess\nsubprocess.run(cmd)\n'
+        self.assert_not_has(code, 'dangerous_call')
+
+
 class TestConfig(TestCheckers):
 
     def test_disable_rules(self):
         cfg = Config(rules=frozenset({'function_too_long'}))
-        code = 'def f():\n' + '    pass\n' * 45
+        code = 'def f():\n' + '    pass\n' * (MAX_FUNC_LINES + 1)
         self.assert_has(code, 'function_too_long', cfg)
         self.assert_not_has('x = 42\n', 'magic_number', cfg)
 
@@ -189,12 +214,12 @@ class TestConfig(TestCheckers):
 
     def test_exclude_paths(self):
         from check_code import iter_python_files
-        with tempfile.TemporaryDirectory() as tmp:
-            os.makedirs(os.path.join(tmp, 'tests'))
-            open(os.path.join(tmp, 'app.py'), 'w').close()
-            open(os.path.join(tmp, 'tests', 't.py'), 'w').close()
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            os.makedirs(os.path.join(tmp_dir, 'tests'))
+            open(os.path.join(tmp_dir, 'app.py'), 'w').close()
+            open(os.path.join(tmp_dir, 'tests', 't.py'), 'w').close()
             cfg = Config(exclude=('tests/',))
-            files = list(iter_python_files(tmp, cfg))
+            files = list(iter_python_files(tmp_dir, cfg))
             self.assertEqual(len(files), 1)
             self.assertTrue(files[0].endswith('app.py'))
 

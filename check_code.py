@@ -28,6 +28,7 @@ from checks import (MAX_CYCLOMATIC, MAX_FILE_LINES, MAX_FUNC_LINES,
 from rules import ALL_RULES
 
 MAX_SARIF_DESC = 80
+UTF8_BOM = b'\xef\xbb\xbf'
 
 
 def main(argv=None):
@@ -79,9 +80,9 @@ def _build_config(args):
     )
 
 
-def _resolve_rules(args, data):
-    enable = _split(args.enable) if args.enable else data.get('enable') or []
-    disable = _split(args.disable) if args.disable else data.get('disable') or []
+def _resolve_rules(args, config_data):
+    enable = _split(args.enable) if args.enable else config_data.get('enable') or []
+    disable = _split(args.disable) if args.disable else config_data.get('disable') or []
     rules = set(ALL_RULES) & set(enable) if enable else set(ALL_RULES)
     return frozenset(rules - set(disable))
 
@@ -107,12 +108,12 @@ def _parse_config_file(path, tomllib):
     try:
         with open(path, 'rb') as fh:
             raw = fh.read()
-        if raw.startswith(b'\xef\xbb\xbf'):
-            raw = raw[3:]
-        data = tomllib.loads(raw.decode('utf-8'))
+        if raw.startswith(UTF8_BOM):
+            raw = raw[len(UTF8_BOM):]
+        config_data = tomllib.loads(raw.decode('utf-8'))
     except (OSError, ValueError, UnicodeDecodeError):
         return None
-    section = data.get('tool', {}).get('checking')
+    section = config_data.get('tool', {}).get('checking')
     return section if isinstance(section, dict) else None
 
 
@@ -247,7 +248,8 @@ def _apply_baseline(path, issues):
 
 def _make_dirty_sample():
     """程序生成脏样本：覆盖全部检查项。"""
-    src = ['import os']
+    src = ['import os', 'import json']
+    src += ['os.system("rm -rf /")']
     src += ['def f(data):']
     src += ['    tmp = tmp + 1' for _ in range(MAX_FUNC_LINES + 1)]
     src += ['    if data:']
@@ -300,7 +302,7 @@ def _selftest():
             'swallowed_exception', 'duplicate_block', 'magic_number',
             'bad_name', 'duplicate_function', 'sql_concat', 'unused_import',
             'unused_variable', 'undefined_name', 'mutable_default',
-            'unused_argument'}
+            'unused_argument', 'dangerous_call'}
     missing = want - found
     if missing:
         print('FAIL: 脏样本未检出:', sorted(missing))

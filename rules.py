@@ -1,8 +1,10 @@
-"""checking 规则注册表：全部规则清单与修复建议（唯一权威来源）。
+"""checking 规则注册表：全部规则清单、修复建议与 Issue 类型（唯一权威来源）。
 
-checks.py 与 check_code.py 都从这里取规则元数据。
+checks.py / security.py / check_code.py 都从这里取规则元数据与 Issue。
 与 SKILL.md / README.md 的检查项表保持同步。
 """
+
+from dataclasses import dataclass
 
 # 全部可禁用规则（与各检查器产出的 rule 名一一对应）
 ALL_RULES = (
@@ -10,7 +12,7 @@ ALL_RULES = (
     'file_too_long', 'duplicate_block', 'swallowed_exception',
     'bare_except', 'duplicate_function', 'magic_number', 'bad_name',
     'sql_concat', 'unused_import', 'unused_variable', 'undefined_name',
-    'mutable_default', 'unused_argument',
+    'mutable_default', 'unused_argument', 'dangerous_call',
 )
 
 # 不可禁用（文件读失败/语法错误必须报）
@@ -34,4 +36,15 @@ RULE_SUGGESTIONS = {
     'undefined_name': '检查拼写、导入与作用域',
     'mutable_default': '改用 None 哨兵：def f(x=None): if x is None: x = []',
     'unused_argument': '删除参数，或加 _ 前缀表示有意忽略',
+    'dangerous_call': '避免 eval/exec/os.system/shell=True；用安全替代（参数化、白名单）',
 }
+
+
+@dataclass
+class Issue:
+    level: str
+    rule: str
+    path: str
+    line: int
+    msg: str
+    suggestion: str = ''
