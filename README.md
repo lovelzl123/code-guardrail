@@ -13,6 +13,8 @@
 - **SARIF 输出**：GitHub Code Scanning 原生支持，PR 行内标注
 - **git 增量**：`--changed` 只查改动的文件
 - **多语言**：Python 用 AST 精确检查；JS/TS 用零依赖启发式检查（同一套规则 ID，基线/SARIF/规则开关自动兼容）
+- **先对齐再动手**：grilling 澄清机制，动手前追问需求细节（治"做出来不是你要的"）
+- **共享语言**：CONTEXT.md 术语表模式，治 AI 术语漂移与啰嗦
 - **Dogfooding**：检查器检查自己，0 error 0 warning；内置自测 + 47 个单元测试
 
 ---
